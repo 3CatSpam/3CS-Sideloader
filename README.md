@@ -6,9 +6,9 @@ Sideload IPAs onto your iPhone from the Mac menu bar, and re-sign them automatic
 
 Needs macOS 14+, Xcode and an iPhone on iOS 17+.
 
-```bash
-bash sideloader/build.sh
-```
+1. Download `3CS-Sideloader.dmg` from the [latest release](https://github.com/3CatSpam/3CS-Sideloader/releases/latest).
+2. Drag the app into Applications and open it.
+3. macOS blocks it the first time because it is not notarized. Go to System Settings > Privacy & Security and click **Open Anyway**.
 
 The setup wizard does the rest.
 

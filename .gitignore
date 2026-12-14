@@ -2,3 +2,6 @@
 *.ipa
 *.p12
 *.mobileprovision
+.history/
+dist/
+build/
