@@ -9,6 +9,7 @@ struct Sideloaded: Codable, Identifiable {
     var file: String
     var signed: Date
     var expires: Date
+    var paused: Bool?
     // After the chosen number of days, or sooner if the profile is about to run out.
     func due(after days: Double) -> Bool {
         Date().timeIntervalSince(signed) >= days * 86400 || expires.timeIntervalSinceNow < 86400
@@ -68,8 +69,71 @@ final class Store: ObservableObject {
     func refresh(all: Bool) async {
         if busy { return }
         busy = true
-        for app in apps where all || app.due(after: days) { await sign(app.file) }
+        for app in apps where app.paused != true && (all || app.due(after: days)) { await sign(app.file) }
         busy = false
+    }
+
+    func resign(_ app: Sideloaded) async {
+        if busy { return }
+        busy = true
+        await sign(app.file)
+        busy = false
+    }
+
+    // On: signs and installs again. Off: stops re-signing, and can free one of the 3 slots.
+    func setActive(_ app: Sideloaded, _ active: Bool) {
+        if active {
+            Task { await resign(app) }
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Turn off \(app.name)?"
+        alert.informativeText = "Removing it from the iPhone frees a slot but deletes the app's data. Keeping it only stops re-signing, so it still uses a slot and stops opening when it expires."
+        alert.addButton(withTitle: "Keep on iPhone")
+        alert.addButton(withTitle: "Remove from iPhone").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: pause(app)
+        case .alertSecondButtonReturn: Task { await uninstall(app) }
+        default: break
+        }
+    }
+
+    private func pause(_ app: Sideloaded) {
+        guard let i = apps.firstIndex(where: { $0.file == app.file }) else { return }
+        apps[i].paused = true
+        save()
+    }
+
+    private func uninstall(_ app: Sideloaded) async {
+        if busy { return }
+        busy = true
+        defer { busy = false }
+        status = "Removing \(app.name)..."
+        let output = await run("uninstall", app.name)
+        if output.split(separator: "\n").last == "REMOVED" {
+            pause(app)
+            status = "Removed \(app.name) from the iPhone"
+        } else {
+            status = output
+        }
+    }
+
+    private func run(_ name: String, _ argument: String) async -> String {
+        let script = Bundle.main.path(forResource: name, ofType: "sh")!
+        return await Task.detached { () -> String in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/bash")
+            process.arguments = [script, argument]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            do { try process.run() } catch { return error.localizedDescription }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return String(decoding: data, as: UTF8.self)
+        }.value
     }
 
     func remove(_ app: Sideloaded) {
@@ -101,20 +165,7 @@ final class Store: ObservableObject {
 
     private func sign(_ file: String) async {
         status = "Signing \(file)..."
-        let script = Bundle.main.path(forResource: "sign", ofType: "sh")!
-        let ipa = dir.appending(path: file).path
-        let output = await Task.detached { () -> String in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = [script, ipa]
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            do { try process.run() } catch { return error.localizedDescription }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return String(decoding: data, as: UTF8.self)
-        }.value
+        let output = await run("sign", dir.appending(path: file).path)
 
         let lines = output.split(separator: "\n").map(String.init)
         if let result = lines.last(where: { $0.hasPrefix("RESULT|") }) {
@@ -158,6 +209,12 @@ struct ContentView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        Toggle("Active", isOn: Binding(get: { app.paused != true }, set: { store.setActive(app, $0) }))
+                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                            .help("Keep this app signed")
+                        Button { Task { await store.resign(app) } } label: { Image(systemName: "arrow.clockwise") }
+                            .buttonStyle(.borderless)
+                            .help("Re-sign this app now")
                         Button { store.remove(app) } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
                             .help("Stop re-signing this app")
