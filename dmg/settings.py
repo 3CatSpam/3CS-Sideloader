@@ -11,6 +11,8 @@ filesystem = "HFS+"
 
 files = [app]
 symlinks = {"Applications": "/Applications"}
+icon = os.path.join(app, "Contents/Resources/AppIcon.icns")  # volume icon
+
 background = "build/background.png"  # background@2x.png is picked up for Retina
 window_rect = ((200, 120), (640, 432))  # 400 of picture + the title bar
 default_view = "icon-view"
@@ -28,4 +30,5 @@ icon_locations = {
     # The image's own files, out of sight (still on paper) for people whose Finder shows
     # hidden files.
     ".background.tiff": (2300, 1450),
+    ".VolumeIcon.icns": (2450, 1450),
 }

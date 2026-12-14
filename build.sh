@@ -11,7 +11,7 @@ for arch in ${ARCHS:-$(uname -m)}; do
   xcrun -sdk macosx swiftc -swift-version 5 -parse-as-library -O -target "$arch-apple-macos14" App.swift -o "$TMP/bin-$arch"
 done
 xcrun lipo -create "$TMP"/bin-* -output "$APP/Contents/MacOS/3CS Sideloader"
-cp sign.sh check.sh "$APP/Contents/Resources/"
+cp sign.sh check.sh AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -19,6 +19,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>local.resigner</string>
 <key>CFBundleName</key><string>3CS Sideloader</string>
 <key>CFBundleExecutable</key><string>3CS Sideloader</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1.0</string>

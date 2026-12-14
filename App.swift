@@ -1,6 +1,7 @@
 import SwiftUI
 import ServiceManagement
 import UniformTypeIdentifiers
+import UserNotifications
 
 struct Sideloaded: Codable, Identifiable {
     var id: String { file }
@@ -84,6 +85,16 @@ final class Store: ObservableObject {
         atLogin = SMAppService.mainApp.status == .enabled
     }
 
+    // Tells you when signing failed, so an app doesn't expire unnoticed.
+    private func notifyFailure(_ file: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "Couldn't sign \(apps.first { $0.file == file }?.name ?? file)"
+        content.body = status
+        content.sound = .default
+        // One identifier per app: an hourly retry replaces the old notification instead of stacking.
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: file, content: content, trigger: nil))
+    }
+
     private func save() {
         try? JSONEncoder().encode(apps).write(to: list, options: .atomic)
     }
@@ -118,6 +129,7 @@ final class Store: ObservableObject {
             }
         }
         status = lines.suffix(4).joined(separator: "\n")
+        notifyFailure(file)
     }
 }
 
@@ -167,7 +179,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Re-sign every \(Int(store.days)) \(store.days == 1 ? "day" : "days")")
+                Text(store.days == 1 ? "Re-sign every day" : "Re-sign every \(Int(store.days)) days")
                 Slider(value: $store.days, in: 1...7, step: 1)
             }
 
@@ -279,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor func applicationDidFinishLaunching(_ notification: Notification) {
         _ = store
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         if !UserDefaults.standard.bool(forKey: "setupDone") { showSetup() }
     }
 
