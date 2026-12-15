@@ -24,6 +24,9 @@ final class Store: ObservableObject {
     @Published var days = UserDefaults.standard.object(forKey: "resignDays") as? Double ?? 6 {
         didSet { UserDefaults.standard.set(days, forKey: "resignDays") }
     }
+    @Published var stripExtensions = UserDefaults.standard.object(forKey: "stripExtensions") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(stripExtensions, forKey: "stripExtensions") }
+    }
     @Published var atLogin = SMAppService.mainApp.status == .enabled
 
     private let dir = URL.applicationSupportDirectory.appending(path: "Resigner")
@@ -122,10 +125,12 @@ final class Store: ObservableObject {
 
     private func run(_ name: String, _ argument: String) async -> String {
         let script = Bundle.main.path(forResource: name, ofType: "sh")!
+        let strip = stripExtensions
         return await Task.detached { () -> String in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
             process.arguments = [script, argument]
+            process.environment = ProcessInfo.processInfo.environment.merging(["STRIP_EXTENSIONS": strip ? "1" : "0"]) { $1 }
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = pipe
@@ -239,6 +244,9 @@ struct ContentView: View {
                 Text(store.days == 1 ? "Re-sign every day" : "Re-sign every \(Int(store.days)) days")
                 Slider(value: $store.days, in: 1...7, step: 1)
             }
+
+            Toggle("Remove app extensions", isOn: $store.stripExtensions)
+                .help("On (default): removes widgets, share sheet and other extensions so a free Apple ID can install the app. Off is experimental and usually fails on a free account.")
 
             Divider()
 

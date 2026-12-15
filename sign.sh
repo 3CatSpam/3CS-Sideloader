@@ -73,13 +73,47 @@ EXPIRES="$(plutil -extract ExpirationDate raw -o - "$WORK/profile.plist")"
 ID="$(openssl x509 -inform DER -in "$WORK/cert0" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')"
 
 # App extensions and watch apps would each need their own profile, so they are removed.
-rm -rf "$APP/PlugIns" "$APP/Extensions" "$APP/Watch"
+# Watch apps are always removed. Extensions are removed unless STRIP_EXTENSIONS=0.
+rm -rf "$APP/Watch"
+if [ "${STRIP_EXTENSIONS:-1}" = "1" ]; then
+  rm -rf "$APP/PlugIns" "$APP/Extensions"
+elif [ -d "$APP/PlugIns" ]; then
+  # Experimental: each extension needs its own profile, which a free Apple ID rarely allows.
+  for x in "$APP"/PlugIns/*.appex; do
+    [ -d "$x" ] || continue
+    XID="$(basename "$x" .appex | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9')"
+    plutil -replace CFBundleIdentifier -string "$BUNDLE.$XID" "$x/Info.plist"
+    rm -rf "$x/_CodeSignature"
+  done
+fi
+# Some repacked IPAs lose the executable bit; iOS then rejects the install at verification.
+EXE="$(plutil -extract CFBundleExecutable raw -o - "$APP/Info.plist" 2>/dev/null || true)"
+if [ -n "$EXE" ] && [ -f "$APP/$EXE" ]; then chmod +x "$APP/$EXE"; fi
+find "$APP" -type f \( -name '*.dylib' -o -path '*.framework/*' \) ! -name '*.plist' ! -name 'CodeResources' -exec sh -c 'for f; do file -b "$f" | grep -q "Mach-O" && chmod +x "$f"; true; done' sh {} + || true
 plutil -replace CFBundleIdentifier -string "$BUNDLE" "$APP/Info.plist"
 cp "$SIGNER/embedded.mobileprovision" "$APP/embedded.mobileprovision"
 find "$APP" -depth \( -name '*.framework' -o -name '*.dylib' \) -print0 |
   while IFS= read -r -d '' f; do codesign -f -s "$ID" "$f"; done
+if [ "${STRIP_EXTENSIONS:-1}" != "1" ] && [ -d "$APP/PlugIns" ]; then
+  for x in "$APP"/PlugIns/*.appex; do [ -d "$x" ] && codesign -f -s "$ID" "$x"; done
+fi
 codesign -f -s "$ID" --entitlements "$WORK/ent.plist" "$APP"
 
+# Debug log with the local signature check, so a failed install can be diagnosed.
+LOG="$HOME/Library/Logs/3CS-Sideloader-last.log"
+mkdir -p "$(dirname "$LOG")"
+{
+  echo "== app: $NAME  bundle: $BUNDLE  team: $TEAM"
+  echo "== codesign verify (deep, strict)"; codesign --verify --deep --strict --verbose=2 "$APP" 2>&1
+  echo "== signed entitlements"; codesign -d --entitlements - "$APP" 2>&1
+  echo "== executable"; ls -l "$APP/$EXE" 2>&1
+} > "$LOG" 2>&1 || true
+
 xcrun devicectl device install app --device "$UDID" "$APP" > "$WORK/install.log" 2>&1 \
-  || { tail -5 "$WORK/install.log"; die "Install failed."; }
+  || { { echo "== install log"; cat "$WORK/install.log"; } >> "$LOG"; if grep -q "maximum number of installed apps" "$WORK/install.log"; then
+      echo "Free Apple ID limit reached. Delete one of these from the iPhone: $(grep -oE '"[A-Z0-9]{10}\.[^"]+"' "$WORK/install.log" | tr -d '"' | sort -u | paste -sd, - | sed 's/,/, /g')"
+    else
+      tail -3 "$WORK/install.log"
+    fi
+    echo "Full log: $LOG"; die "Install failed."; }
 echo "RESULT|$NAME|$EXPIRES"

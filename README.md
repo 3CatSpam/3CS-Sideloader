@@ -19,5 +19,5 @@ Click **Sideload IPA...** or double-click an `.ipa` file.
 ## Good to know
 
 - A free Apple ID allows 3 sideloaded apps at once.
-- Widgets, extensions and watch apps are removed.
+- Watch apps are always removed. Extensions and widgets are removed too, which a free Apple ID needs; turn off "Remove app extensions" to keep them (experimental, usually fails on a free account).
 - Automatic re-signing needs the Mac awake and the iPhone reachable.
