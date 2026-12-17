@@ -141,6 +141,17 @@ final class Store: ObservableObject {
         }.value
     }
 
+    // Asks first: this deletes the stored IPA, so the app can't be re-signed again until it is added back.
+    func confirmRemove(_ app: Sideloaded) {
+        let alert = NSAlert()
+        alert.messageText = "Delete \(app.name)?"
+        alert.informativeText = "3CS Sideloader stops re-signing it and deletes its saved IPA. The app stays on the iPhone until it expires, and you'll need the IPA again to sideload it back."
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { remove(app) }
+    }
+
     func remove(_ app: Sideloaded) {
         apps.removeAll { $0.file == app.file }
         try? FileManager.default.removeItem(at: dir.appending(path: app.file))
@@ -220,9 +231,9 @@ struct ContentView: View {
                         Button { Task { await store.resign(app) } } label: { Image(systemName: "arrow.clockwise") }
                             .buttonStyle(.borderless)
                             .help("Re-sign this app now")
-                        Button { store.remove(app) } label: { Image(systemName: "trash") }
+                        Button { store.confirmRemove(app) } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
-                            .help("Stop re-signing this app")
+                            .help("Delete this app from 3CS Sideloader")
                     }
                 }
             }
