@@ -2,7 +2,9 @@
 # Prints one word per setup step that is complete.
 xcodebuild -version >/dev/null 2>&1 || exit 0
 echo xcode
-defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 2>/dev/null | grep -q 'teamID' && echo account
+if defaults read com.apple.dt.Xcode DVTDeveloperAccountManagerAppleIDLists 2>/dev/null | grep -q 'identifier'; then
+  echo account
+fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 xcrun devicectl list devices --json-output "$WORK/d.json" >/dev/null 2>&1 || exit 0

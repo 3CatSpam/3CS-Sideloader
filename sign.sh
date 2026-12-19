@@ -8,7 +8,7 @@ die() { echo "ERROR: $*"; exit 1; }
 [ -f "$IPA" ] || die "IPA not found"
 
 TEAM="$(defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 2>/dev/null | sed -nE 's/.*teamID = "?([A-Z0-9]{10})"?;.*/\1/p' | head -1 || true)"
-[ -n "$TEAM" ] || die "Add your Apple ID in Xcode > Settings > Accounts."
+[ -n "$TEAM" ] || die "No signing team is available in Xcode. Open Xcode > Settings > Accounts, select your Apple ID, and wait for its team to load."
 
 xcrun devicectl list devices --json-output "$WORK/devices.json" >/dev/null
 UDID="$(python3 -c '
