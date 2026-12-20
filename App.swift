@@ -32,6 +32,18 @@ final class Store: ObservableObject {
     private let dir = URL.applicationSupportDirectory.appending(path: "Resigner")
     private var list: URL { dir.appending(path: "apps.json") }
     private var timer: Timer?
+    private var statusReset: Task<Void, Never>?
+
+    // Shows a finished-job message, then goes back to "Ready" unless something newer replaced it.
+    private func finish(_ text: String, after seconds: Double = 8) {
+        status = text
+        statusReset?.cancel()
+        statusReset = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self, self.status == text else { return }
+            self.status = "Ready"
+        }
+    }
 
     init() {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -113,11 +125,12 @@ final class Store: ObservableObject {
         if busy { return }
         busy = true
         defer { busy = false }
+        statusReset?.cancel()
         status = "Removing \(app.name)..."
         let output = await run("uninstall", app.name)
         if output.split(separator: "\n").last == "REMOVED" {
             pause(app)
-            status = "Removed \(app.name) from the iPhone"
+            finish("Removed \(app.name) from the iPhone")
         } else {
             status = output
         }
@@ -180,6 +193,7 @@ final class Store: ObservableObject {
     }
 
     private func sign(_ file: String) async {
+        statusReset?.cancel()
         status = "Signing \(file)..."
         let output = await run("sign", dir.appending(path: file).path)
 
@@ -191,7 +205,7 @@ final class Store: ObservableObject {
                 apps.removeAll { $0.file == file || $0.name == parts[1] }
                 apps.append(Sideloaded(name: parts[1], file: file, signed: Date(), expires: expires))
                 save()
-                status = "Installed \(parts[1])"
+                finish("Installed \(parts[1])")
                 return
             }
         }
@@ -246,10 +260,12 @@ struct ContentView: View {
             }
             .controlSize(.large)
 
-            Text(store.status)
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if store.status != "Ready" {
+                Text(store.status)
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(store.days == 1 ? "Re-sign every day" : "Re-sign every \(Int(store.days)) days")
